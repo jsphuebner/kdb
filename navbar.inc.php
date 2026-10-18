@@ -13,6 +13,9 @@ $currentPage = basename($_SERVER['PHP_SELF']);
           <a class="nav-link <?= $currentPage === 'index.php' ? 'active' : '' ?>" href="index.php">Kunden</a>
         </li>
         <li class="nav-item">
+          <a class="nav-link <?= $currentPage === 'termine.php' ? 'active' : '' ?>" href="termine.php">Termine</a>
+        </li>
+        <li class="nav-item">
           <a class="nav-link <?= $currentPage === 'rechnungen.php' ? 'active' : '' ?>" href="rechnungen.php">Rechnungen</a>
         </li>
         <li class="nav-item">
