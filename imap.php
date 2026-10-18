@@ -5,7 +5,7 @@ use Webklex\PHPIMAP\ClientManager;
 
 $email = trim($_GET['email'] ?? '');
 $myAddress = "j@johanneshuebner.com";
-$folders = array("Gefiltert.Elektro", "Sent"); // folders searched for the conversation
+$folders = array("Gefiltert/Elektro", "Sent"); // "/" or "." both work, matched independent of server delimiter // folders searched for the conversation
 
 function e($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 
@@ -55,9 +55,14 @@ try {
 $messages = array();
 $seen = array();
 
+$norm = function ($n) { return strtolower(trim(str_replace(array('.', '\\'), '/', $n), '/')); };
+$allFolders = $client->getFolders(false); // flat list including subfolders
 foreach ($folders as $name) {
-    $folder = $client->getFolder($name);
-    if (!$folder) continue;
+    $folder = null;
+    foreach ($allFolders as $f) {
+        if ($norm($f->full_name) == $norm($name) || $norm($f->path) == $norm($name)) { $folder = $f; break; }
+    }
+    if (!$folder) { echo '<div class="day">Ordner nicht gefunden: ' . e($name) . '</div>'; continue; }
 
     foreach (array('from', 'to') as $field) {
         $found = $folder->query()->$field($email)->leaveUnread()->get();
