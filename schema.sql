@@ -372,3 +372,14 @@ COMMIT;
 -- (siehe CREATE TABLE kdb_status oben, dann:)
 -- ALTER TABLE `kdb_kunde` ADD COLUMN `status` int(11) NOT NULL DEFAULT 1;
 -- ALTER TABLE `kdb_kunde` ADD CONSTRAINT `fkey_status` FOREIGN KEY (`status`) REFERENCES `kdb_status` (`id`);
+
+-- Termine:
+-- CREATE TABLE `kdb_termin` (
+--   `id` int(11) NOT NULL AUTO_INCREMENT,
+--   `kunde` int(11) NOT NULL,
+--   `termin` datetime NOT NULL,
+--   `kommentar` varchar(255) NOT NULL DEFAULT '',
+--   PRIMARY KEY (`id`),
+--   KEY `termin` (`termin`),
+--   CONSTRAINT `fkey_termin_kunde` FOREIGN KEY (`kunde`) REFERENCES `kdb_kunde` (`id`) ON DELETE CASCADE
+-- ) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
