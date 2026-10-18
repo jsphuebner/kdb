@@ -1,19 +1,93 @@
-<title>Emailverkehr anzeigen</title>
-<pre>
 <?php
-$email = $_GET['email'];
+require __DIR__ . '/vendor/autoload.php';
 
-$str = "{zdw.masterle.net:587/imap/tls/readonly}Gefiltert.Elektro";
+use Webklex\PHPIMAP\ClientManager;
 
-$mbox = imap_open($str, "j@johanneshuebner.com", "")
-    or die("Kann keine Verbindung aufbauen: " . imap_last_error());
-    
-$some = array_reverse(imap_search($mbox, "FROM \"$email\""));
+$email = trim($_GET['email'] ?? '');
+$myAddress = "j@johanneshuebner.com";
+$folders = array("Gefiltert.Elektro", "Sent"); // folders searched for the conversation
 
-foreach ($some as $num)
+function e($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
+
+/** Remove quoted reply text and trailing "wrote:" lines */
+function stripQuotes($text)
 {
-    echo quoted_printable_decode(imap_fetchbody($mbox, $num, "1"));
-    //print_r(imap_fetchstructure($mbox, $num));
+    $out = array();
+    foreach (preg_split('/\r\n|\r|\n/', $text) as $line) {
+        if (preg_match('/^\s*>/', $line)) continue;
+        if (preg_match('/^\s*(On|Am)\s.+(wrote|schrieb).*:\s*$/iu', $line)) continue;
+        $out[] = $line;
+    }
+    return trim(preg_replace("/\n{3,}/", "\n\n", implode("\n", $out)));
+}
+?>
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Emailverkehr anzeigen</title>
+<style>
+body { font-family: sans-serif; background: #e5ddd5; }
+.chat { max-width: 700px; margin: auto; }
+.msg { padding: 6px 10px; margin: 6px 0; border-radius: 8px; max-width: 80%; white-space: pre-wrap; clear: both; }
+.in { background: #fff; float: left; }
+.out { background: #dcf8c6; float: right; }
+.meta { font-size: 0.75em; color: #666; }
+.day { clear: both; text-align: center; color: #666; font-size: 0.8em; padding: 8px; }
+</style></head><body><div class="chat">
+<?php
+if ($email === '') die("Keine Email-Adresse angegeben");
+
+$cm = new ClientManager();
+$client = $cm->make([
+    'host' => 'zdw.masterle.net',
+    'port' => 587,
+    'encryption' => 'tls',
+    'validate_cert' => true,
+    'username' => $myAddress,
+    'password' => '',
+    'protocol' => 'imap',
+]);
+
+try {
+    $client->connect();
+} catch (Exception $ex) {
+    die("Kann keine Verbindung aufbauen: " . e($ex->getMessage()));
 }
 
-imap_close($mbox);
+$messages = array();
+$seen = array();
+
+foreach ($folders as $name) {
+    $folder = $client->getFolder($name);
+    if (!$folder) continue;
+
+    foreach (array('from', 'to') as $field) {
+        $found = $folder->query()->$field($email)->leaveUnread()->get();
+        foreach ($found as $m) {
+            $from = $m->getFrom()[0]->mail ?? '';
+            $date = $m->getDate()->first();
+            $ts = $date ? $date->timestamp : 0;
+            $body = stripQuotes((string)$m->getTextBody());
+            $id = (string)$m->getMessageId();
+            // duplicates: same Message-ID, or same sender+text
+            $keys = array_filter(array($id !== '' ? "id:$id" : '', 'h:' . md5(strtolower($from) . $body)));
+            foreach ($keys as $k) if (isset($seen[$k])) continue 2;
+            foreach ($keys as $k) $seen[$k] = true;
+            $messages[] = array('ts' => $ts, 'out' => strcasecmp($from, $email) != 0,
+                                'subject' => (string)$m->getSubject(), 'body' => $body);
+        }
+    }
+}
+
+usort($messages, function ($a, $b) { return $a['ts'] <=> $b['ts']; });
+
+$lastDay = '';
+$lastSubject = '';
+foreach ($messages as $m) {
+    $day = date('d.m.Y', $m['ts']);
+    if ($day != $lastDay) { echo '<div class="day">' . $day . '</div>'; $lastDay = $day; }
+    echo '<div class="msg ' . ($m['out'] ? 'out' : 'in') . '">';
+    if ($m['subject'] != $lastSubject) { echo '<b>' . e($m['subject']) . '</b><br>'; $lastSubject = $m['subject']; }
+    echo e($m['body']) . '<div class="meta">' . date('H:i', $m['ts']) . '</div></div>';
+}
+$client->disconnect();
+?>
+</div></body></html>
