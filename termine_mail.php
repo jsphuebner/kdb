@@ -1,5 +1,5 @@
 <?php
-// Cron-Skript: legt morgens eine Mail mit allen heutigen Terminen per IMAP APPEND in die INBOX.
+// Cron-Skript: legt eine Mail mit allen heutigen Terminen per IMAP APPEND in die INBOX.
 // Beispiel: 0 6 * * * php /pfad/zu/termine_mail.php
 if (PHP_SAPI !== 'cli') die("Nur per Kommandozeile aufrufen");
 require "config.inc.php";
@@ -12,7 +12,7 @@ $sqlDrv->connect();
 
 $rows = $sqlDrv->arrayQuery("SELECT t.termin, t.kommentar, k.name, k.strasse_nr, k.plz_ort, k.telefon
     FROM kdb_termin t JOIN kdb_kunde k ON k.id=t.kunde
-    WHERE DATE(t.termin) = CURDATE() ORDER BY t.termin");
+    WHERE DATE(t.termin) = CURDATE() + INTERVAL 1 DAY ORDER BY t.termin");
 if (!$rows) exit(0);
 
 $lines = array();
@@ -22,14 +22,15 @@ foreach ($rows as $r) {
     if ($r['kommentar'] !== '') $line .= "\n       " . $r['kommentar'];
     $lines[] = $line;
 }
-$subject = 'Termine heute, ' . date('d.m.Y') . ' (' . count($rows) . ')';
+$tomorrow = strtotime('+1 day');
+$subject = 'Termine morgen, ' . date('d.m.Y', $tomorrow) . ' (' . count($rows) . ')';
 $body = implode("\n", $lines) . "\n";
 
 $msg = "From: Kundendatenbank <$myAddress>\r\n"
      . "To: $myAddress\r\n"
      . "Subject: =?UTF-8?B?" . base64_encode($subject) . "?=\r\n"
      . "Date: " . date('r') . "\r\n"
-     . "Message-ID: <termine-" . date('Ymd') . "@kdb.local>\r\n"
+     . "Message-ID: <termine-" . date('Ymd', $tomorrow) . "@kdb.local>\r\n"
      . "MIME-Version: 1.0\r\n"
      . "Content-Type: text/plain; charset=UTF-8\r\n"
      . "Content-Transfer-Encoding: base64\r\n\r\n"
