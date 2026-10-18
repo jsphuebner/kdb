@@ -62,7 +62,8 @@ foreach ($folders as $name) {
     foreach (array('from', 'to') as $field) {
         $found = $folder->query()->$field($email)->leaveUnread()->get();
         foreach ($found as $m) {
-            $from = $m->getFrom()[0]->mail ?? '';
+            $fromAddr = $m->getFrom()->first();
+            $from = $fromAddr ? (string)($fromAddr->mail ?? '') : '';
             $date = $m->getDate()->first();
             $ts = $date ? $date->timestamp : 0;
             $body = stripQuotes((string)$m->getTextBody());
@@ -71,8 +72,8 @@ foreach ($folders as $name) {
             $keys = array_filter(array($id !== '' ? "id:$id" : '', 'h:' . md5(strtolower($from) . $body)));
             foreach ($keys as $k) if (isset($seen[$k])) continue 2;
             foreach ($keys as $k) $seen[$k] = true;
-            $messages[] = array('ts' => $ts, 'out' => strcasecmp($from, $email) != 0,
-                                'subject' => (string)$m->getSubject(), 'body' => $body);
+            $messages[] = array('ts' => $ts, 'out' => strcasecmp($from, $myAddress) == 0,
+                                'subject' => iconv_mime_decode((string)$m->getSubject(), 0, 'UTF-8'), 'body' => $body);
         }
     }
 }
