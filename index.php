@@ -19,6 +19,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['_action'])) {
         header('Location: index.php');
         exit;
     }
+    if ($_POST['_action'] === 'status' && isset($_POST['id'], $_POST['status'])) {
+        $sqlDrv->query("UPDATE kdb_kunde SET status=".(int)$_POST['status']." WHERE id=".(int)$_POST['id']);
+        header('Location: index.php?'.http_build_query(array_filter(['q' => $_POST['q'] ?? '', 'page' => $_POST['page'] ?? ''])));
+        exit;
+    }
     if ($_POST['_action'] === 'edit' && isset($_POST['id'])) {
         $id      = (int)$_POST['id'];
         $name    = $sqlDrv->escape($_POST['name']);
@@ -41,7 +46,8 @@ $where   = $search ? "WHERE k.name LIKE '%$search%' OR k.plz_ort LIKE '%$search%
 $total   = (int)$sqlDrv->scalarQuery("SELECT COUNT(*) FROM kdb_kunde k $where");
 $totalPages = max(1, (int)ceil($total / $perPage));
 
-$kunden = $sqlDrv->arrayQuery("SELECT k.id, k.name Name, k.strasse_nr, k.plz_ort, k.email, k.telefon, nb.name Netzbetreiber, nb.uri, k.netzbetreiber nb_id FROM kdb_kunde k JOIN kdb_netzbetreiber nb ON nb.id=k.netzbetreiber $where ORDER BY k.id DESC LIMIT $perPage OFFSET $offset");
+$kunden = $sqlDrv->arrayQuery("SELECT k.id, k.name Name, k.strasse_nr, k.plz_ort, k.email, k.telefon, nb.name Netzbetreiber, nb.uri, k.netzbetreiber nb_id, k.status, s.farbe, s.textfarbe FROM kdb_kunde k JOIN kdb_netzbetreiber nb ON nb.id=k.netzbetreiber JOIN kdb_status s ON s.id=k.status $where ORDER BY k.id DESC LIMIT $perPage OFFSET $offset");
+$stati  = $sqlDrv->arrayQuery("SELECT id, name FROM kdb_status ORDER BY id");
 $nbs    = $sqlDrv->arrayQuery("SELECT id, name FROM kdb_netzbetreiber ORDER BY name");
 ?>
 <!DOCTYPE html>
@@ -79,7 +85,7 @@ $nbs    = $sqlDrv->arrayQuery("SELECT id, name FROM kdb_netzbetreiber ORDER BY n
 <tbody>
 <?php foreach ($kunden as $kunde): ?>
 <tr>
-  <td><?php echo $kunde['id']; ?></td>
+  <td<?php if ($kunde['farbe']) echo ' style="background-color:'.htmlspecialchars($kunde['farbe']).';color:'.htmlspecialchars($kunde['textfarbe']).'"'; ?>><?php echo $kunde['id']; ?></td>
   <td><?php echo htmlspecialchars($kunde['Name']); ?></td>
   <td><?php echo htmlspecialchars($kunde['strasse_nr']); ?></td>
   <td><?php echo htmlspecialchars($kunde['plz_ort']); ?></td>
@@ -87,6 +93,17 @@ $nbs    = $sqlDrv->arrayQuery("SELECT id, name FROM kdb_netzbetreiber ORDER BY n
   <td><a href="tel:<?php echo htmlspecialchars($kunde['telefon']); ?>"><?php echo htmlspecialchars($kunde['telefon']); ?></a></td>
   <td><a href="<?php echo htmlspecialchars($kunde['uri']); ?>" target="_blank"><?php echo htmlspecialchars($kunde['Netzbetreiber']); ?></a></td>
   <td class="text-nowrap">
+    <form method="POST" class="d-inline">
+      <input type="hidden" name="_action" value="status">
+      <input type="hidden" name="id" value="<?php echo $kunde['id']; ?>">
+      <input type="hidden" name="q" value="<?php echo htmlspecialchars($search, ENT_QUOTES); ?>">
+      <input type="hidden" name="page" value="<?php echo $page; ?>">
+      <select name="status" class="form-select form-select-sm d-inline-block w-auto" onchange="this.form.submit()">
+        <?php foreach ($stati as $st): ?>
+        <option value="<?php echo $st['id']; ?>"<?php if ($st['id'] == $kunde['status']) echo ' selected'; ?>><?php echo htmlspecialchars($st['name']); ?></option>
+        <?php endforeach; ?>
+      </select>
+    </form>
     <a href="files/<?php echo $kunde['id']; ?>" class="btn btn-outline-secondary btn-sm">Dateien</a>
     <a href="rechnungen.php?kunde=<?php echo $kunde['id']; ?>" class="btn btn-outline-secondary btn-sm">Rechnungen</a>
     <a href="messungen.php?kunde=<?php echo $kunde['id']; ?>" class="btn btn-outline-secondary btn-sm">Messungen</a>
