@@ -1,4 +1,5 @@
 <?php
+require "config.inc.php";
 require __DIR__ . '/vendor/autoload.php';
 
 use Webklex\PHPIMAP\ClientManager;
@@ -38,11 +39,11 @@ if ($email === '') die("Keine Email-Adresse angegeben");
 $cm = new ClientManager();
 $client = $cm->make([
     'host' => 'zdw.masterle.net',
-    'port' => 587,
+    'port' => 993,
     'encryption' => 'tls',
     'validate_cert' => true,
     'username' => $myAddress,
-    'password' => '',
+    'password' => $imapPw,
     'protocol' => 'imap',
 ]);
 
