@@ -54,8 +54,34 @@ CREATE TABLE `kdb_kunde` (
   `plz_ort` text NOT NULL,
   `email` text NOT NULL,
   `telefon` text NOT NULL,
-  `netzbetreiber` int(11) NOT NULL
+  `netzbetreiber` int(11) NOT NULL,
+  `status` int(11) NOT NULL DEFAULT 1
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Tabellenstruktur für Tabelle `kdb_status`
+--
+
+CREATE TABLE `kdb_status` (
+  `id` int(11) NOT NULL,
+  `name` varchar(100) NOT NULL,
+  `farbe` varchar(7) NOT NULL DEFAULT '',
+  `textfarbe` varchar(7) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
+
+INSERT INTO `kdb_status` (`id`, `name`, `farbe`, `textfarbe`) VALUES
+(1, 'neu', '', ''),
+(2, 'NAB gestellt', '#ffe08a', '#000000'),
+(3, 'NAB abgeschlossen', '#ffb74d', '#000000'),
+(4, 'Abnahmetermin steht aus', '#81d4fa', '#000000'),
+(5, 'Abnahmetermin absolviert', '#4fc3f7', '#000000'),
+(6, 'Fertig gemeldet', '#ce93d8', '#000000'),
+(7, 'Durch Netzbetreiber abgenommen', '#9575cd', '#ffffff'),
+(8, 'Rechnung gestellt', '#ef9a9a', '#000000'),
+(9, 'Rechnung bezahlt', '#66bb6a', '#000000');
 
 -- --------------------------------------------------------
 
@@ -341,3 +367,8 @@ ALTER TABLE `kdb_rechnung`
   ADD CONSTRAINT `fkey_re_kunde` FOREIGN KEY (`kunde`) REFERENCES `kdb_kunde` (`id`);
 COMMIT;
 
+
+-- Migration für bestehende Datenbanken:
+-- (siehe CREATE TABLE kdb_status oben, dann:)
+-- ALTER TABLE `kdb_kunde` ADD COLUMN `status` int(11) NOT NULL DEFAULT 1;
+-- ALTER TABLE `kdb_kunde` ADD CONSTRAINT `fkey_status` FOREIGN KEY (`status`) REFERENCES `kdb_status` (`id`);

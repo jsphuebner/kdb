@@ -17,9 +17,11 @@ if (isset($_GET['action'])) {
             break;
         case 'sent':
             $sqlDrv->query("UPDATE kdb_rechnung SET verschickt=NOW() WHERE id={$_GET['rechnung']}");
+            $sqlDrv->query("UPDATE kdb_kunde SET status=8 WHERE status=7 AND id=(SELECT kunde FROM kdb_rechnung WHERE id=".(int)$_GET['rechnung'].")");
             break;
         case 'payed':
             $sqlDrv->query("UPDATE kdb_rechnung SET bezahlt=NOW() WHERE id={$_GET['rechnung']}");
+            $sqlDrv->query("UPDATE kdb_kunde SET status=9 WHERE status=8 AND id=(SELECT kunde FROM kdb_rechnung WHERE id=".(int)$_GET['rechnung'].")");
             break;
     }
     header('Location: rechnungen.php?kunde='.$kunde);
