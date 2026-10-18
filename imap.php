@@ -83,12 +83,14 @@ foreach ($folders as $name) {
                 $text = '(Nachricht konnte nicht gelesen werden)';
             }
             $body = stripQuotes($text);
-            $subject = iconv_mime_decode((string)$m->getSubject(), 0, 'UTF-8');
+            $subject = (string)$m->getSubject();
+            $dec = @iconv_mime_decode($subject, ICONV_MIME_DECODE_CONTINUE_ON_ERROR, 'UTF-8');
+            $subject = ($dec !== false && $dec !== '') ? $dec : mb_decode_mimeheader($subject);
             // duplicates: same Message-ID, or same sender+text
             $keys = array_filter(array($id !== '' ? "id:$id" : '', 'h:' . md5(strtolower($from) . $body)));
             foreach ($keys as $k) if (isset($seen[$k])) continue 2;
             foreach ($keys as $k) $seen[$k] = true;
-            $messages[] = array('ts' => $ts, 'out' => strcasecmp($from, $myAddress) == 0,
+            $messages[] = array('ts' => $ts, 'out' => $from !== '' && strcasecmp($from, $email) != 0,
                                 'subject' => $subject, 'body' => $body);
         }
     }
