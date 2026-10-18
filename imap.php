@@ -1,4 +1,5 @@
 <?php
+ini_set('memory_limit', '512M');
 require "config.inc.php";
 require __DIR__ . '/vendor/autoload.php';
 
@@ -66,20 +67,29 @@ foreach ($folders as $name) {
     if (!$folder) { echo '<div class="day">Ordner nicht gefunden: ' . e($name) . '</div>'; continue; }
 
     foreach (array('from', 'to') as $field) {
-        $found = $folder->query()->$field($email)->leaveUnread()->get();
+        $found = $folder->query()->$field($email)->leaveUnread()->setFetchBody(false)->get(); // headers only, bodies are loaded one by one below
         foreach ($found as $m) {
             $fromAddr = $m->getFrom()->first();
             $from = $fromAddr ? (string)($fromAddr->mail ?? '') : '';
             $date = $m->getDate()->first();
             $ts = $date ? $date->timestamp : 0;
-            $body = stripQuotes((string)$m->getTextBody());
             $id = (string)$m->getMessageId();
+            if ($id !== '' && isset($seen["id:$id"])) continue; // skip duplicate before loading its body
+            try {
+                $m->parseBody();
+                $text = (string)$m->getTextBody();
+                if ($text === '') $text = trim(html_entity_decode(strip_tags((string)$m->getHTMLBody()), ENT_QUOTES, 'UTF-8'));
+            } catch (Throwable $ex) {
+                $text = '(Nachricht konnte nicht gelesen werden)';
+            }
+            $body = stripQuotes($text);
+            $subject = iconv_mime_decode((string)$m->getSubject(), 0, 'UTF-8');
             // duplicates: same Message-ID, or same sender+text
             $keys = array_filter(array($id !== '' ? "id:$id" : '', 'h:' . md5(strtolower($from) . $body)));
             foreach ($keys as $k) if (isset($seen[$k])) continue 2;
             foreach ($keys as $k) $seen[$k] = true;
             $messages[] = array('ts' => $ts, 'out' => strcasecmp($from, $myAddress) == 0,
-                                'subject' => iconv_mime_decode((string)$m->getSubject(), 0, 'UTF-8'), 'body' => $body);
+                                'subject' => $subject, 'body' => $body);
         }
     }
 }
