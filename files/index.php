@@ -23,22 +23,39 @@ function listFiles($dir) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Chunked upload (avoids upload_max_filesize/post_max_size limits).
+    // Fields: name, token (empty for first chunk), last (0/1), chunk (file)
     header('Content-Type: application/json');
-    $res = [];
-    foreach ((array)($_FILES['files']['name'] ?? []) as $i => $name) {
-        $name = safeName($name);
-        $e = ext($name);
-        if ($name === '' || in_array($e, ['php', 'phtml', 'phar', 'php3', 'php4', 'php5', 'phps', 'htaccess', 'cgi', 'pl'])) {
-            $res[] = ['name' => $name, 'ok' => false, 'error' => 'Dateityp nicht erlaubt'];
-            continue;
-        }
+    $errs = [
+        UPLOAD_ERR_INI_SIZE => 'Chunk zu gross (upload_max_filesize)', UPLOAD_ERR_FORM_SIZE => 'Chunk zu gross',
+        UPLOAD_ERR_PARTIAL => 'Unvollstaendig', UPLOAD_ERR_NO_FILE => 'Keine Datei',
+        UPLOAD_ERR_NO_TMP_DIR => 'Kein tmp-Verzeichnis', UPLOAD_ERR_CANT_WRITE => 'tmp nicht schreibbar',
+    ];
+    $fail = function ($m) { echo json_encode(['ok' => false, 'error' => $m]); exit; };
+    if (empty($_FILES['chunk'])) $fail('Upload zu gross (post_max_size)');
+    $c = $_FILES['chunk'];
+    if ($c['error'] !== UPLOAD_ERR_OK) $fail($errs[$c['error']] ?? 'Fehler ' . $c['error']);
+    $name = safeName($_POST['name'] ?? '');
+    $e = ext($name);
+    if ($name === '' || in_array($e, ['php', 'phtml', 'phar', 'php3', 'php4', 'php5', 'phps', 'htaccess', 'cgi', 'pl'])) $fail('Dateityp nicht erlaubt');
+    $token = $_POST['token'] ?? '';
+    if ($token === '') $token = bin2hex(random_bytes(8));
+    elseif (!preg_match('/^[0-9a-f]{16}$/', $token)) $fail('Ungueltiges Token');
+    $part = "$dir/.part-$token";
+    $in = fopen($c['tmp_name'], 'rb');
+    $out = @fopen($part, 'ab');
+    if (!$out) $fail('Verzeichnis nicht beschreibbar');
+    stream_copy_to_stream($in, $out);
+    fclose($in);
+    fclose($out);
+    if (!empty($_POST['last'])) {
         $base = pathinfo($name, PATHINFO_FILENAME);
         $n = 1;
         while (file_exists("$dir/$name")) $name = $base . '-' . $n++ . ($e !== '' ? ".$e" : '');
-        $ok = $_FILES['files']['error'][$i] === UPLOAD_ERR_OK && move_uploaded_file($_FILES['files']['tmp_name'][$i], "$dir/$name");
-        $res[] = ['name' => $name, 'ok' => $ok];
+        if (!rename($part, "$dir/$name")) $fail('Umbenennen fehlgeschlagen');
+        @chmod("$dir/$name", 0664);
     }
-    echo json_encode($res);
+    echo json_encode(['ok' => true, 'token' => $token, 'name' => $name]);
     exit;
 }
 
@@ -153,22 +170,29 @@ lb.addEventListener('touchstart', e => tx = e.touches[0].clientX);
 lb.addEventListener('touchend', e => { if (tx === null) return; const d = e.changedTouches[0].clientX - tx; if (Math.abs(d) > 50) show(cur + (d < 0 ? 1 : -1)); tx = null; });
 
 const drop = document.getElementById('drop'), st = document.getElementById('status'), fi = document.getElementById('fi');
-function upload(files) {
-  if (!files.length) return;
-  const fd = new FormData();
-  for (const f of files) fd.append('files[]', f);
-  const x = new XMLHttpRequest();
-  x.open('POST', location.pathname);
-  x.upload.onprogress = e => { if (e.lengthComputable) st.textContent = 'Hochladen: ' + Math.round(100 * e.loaded / e.total) + '%'; };
-  x.onload = () => {
-    let r = [];
-    try { r = JSON.parse(x.responseText); } catch (e) {}
-    const bad = r.filter(o => !o.ok);
-    if (bad.length) st.textContent = 'Fehler: ' + bad.map(o => o.name + (o.error ? ' (' + o.error + ')' : '')).join(', ');
-    else location.reload();
-  };
-  x.onerror = () => st.textContent = 'Upload fehlgeschlagen';
-  x.send(fd);
+const CHUNK = 1024 * 1024;
+async function upload(files) {
+  const errors = [];
+  files = Array.from(files);
+  for (let n = 0; n < files.length; n++) {
+    const f = files[n];
+    let token = '';
+    for (let off = 0; off < f.size || off === 0; off += CHUNK) {
+      st.textContent = 'Hochladen ' + (n + 1) + '/' + files.length + ': ' + f.name + ' ' + Math.round(100 * off / Math.max(f.size, 1)) + '%';
+      const fd = new FormData();
+      fd.append('name', f.name);
+      fd.append('token', token);
+      fd.append('last', off + CHUNK >= f.size ? '1' : '0');
+      fd.append('chunk', f.slice(off, off + CHUNK), 'chunk');
+      try {
+        const r = await (await fetch(location.pathname, { method: 'POST', body: fd })).json();
+        if (!r.ok) { errors.push(f.name + ': ' + r.error); break; }
+        token = r.token;
+      } catch (e) { errors.push(f.name + ': Netzwerkfehler/Serverfehler'); break; }
+    }
+  }
+  if (errors.length) st.textContent = 'Fehler: ' + errors.join('; ');
+  else location.reload();
 }
 drop.onclick = () => fi.click();
 fi.onchange = () => upload(fi.files);
