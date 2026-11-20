@@ -39,6 +39,16 @@ if (isset($_GET['action'])) {
 <body>
 <?php require("navbar.inc.php"); ?>
 <div class="container-fluid">
+<?php if ($kunde < 0): ?>
+<form method="GET" class="row g-2 align-items-end my-2">
+<div class="col-auto"><label class="form-label mb-0" for="start">Von</label>
+<input type="date" class="form-control form-control-sm" id="start" name="start" value="<?php echo htmlspecialchars($_GET['start'] ?? ''); ?>"></div>
+<div class="col-auto"><label class="form-label mb-0" for="end">Bis</label>
+<input type="date" class="form-control form-control-sm" id="end" name="end" value="<?php echo htmlspecialchars($_GET['end'] ?? ''); ?>"></div>
+<div class="col-auto"><button type="submit" class="btn btn-primary btn-sm">Filtern</button>
+<a href="rechnungen.php" class="btn btn-secondary btn-sm">Zurücksetzen</a></div>
+</form>
+<?php endif; ?>
 <div class="table-responsive">
 <table class="table table-bordered table-striped table-sm table-hover">
 <thead class="table-dark">
@@ -49,15 +59,18 @@ if (isset($_GET['action'])) {
 <?php
 if ($kunde < 0)
 {
+    $valid = function ($d) { return preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) ? $d : ''; };
+    $start = isset($_GET['start']) ? $valid($_GET['start']) : '';
+    $end = isset($_GET['end']) ? $valid($_GET['end']) : '';
     $where = "";
-    
-    if (isset($_GET['start']) && isset($_GET['end']))
-        $where = "WHERE datum BETWEEN '{$_GET['start']}' AND '{$_GET['end']}'";
-    else if (isset($_GET['start']))
-        $where = "WHERE datum >= '{$_GET['start']}'";
-    else if (isset($_GET['end']))
-        $where = "WHERE datum <= '{$_GET['end']}'";
-    
+
+    if ($start && $end)
+        $where = "WHERE datum BETWEEN '$start' AND '$end'";
+    else if ($start)
+        $where = "WHERE datum >= '$start'";
+    else if ($end)
+        $where = "WHERE datum <= '$end'";
+
     $rechnungen = $sqlDrv->arrayQuery("SELECT r.id, k.id kid, name, datum, ust, netto, summe, verschickt, bezahlt FROM kdb_rechnung r JOIN kdb_kunde k ON r.kunde=k.id $where ORDER BY datum DESC");
     $summeN = 0;
     $summeB = 0;
